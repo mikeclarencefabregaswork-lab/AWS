@@ -1,0 +1,130 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+
+@theme {
+    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Segoe UI Symbol', 'Noto Color Emoji';
+    --color-aws-ink: #111d36;
+    --color-aws-muted: #4e5c74;
+    --color-aws-line: #dbe3ef;
+    --color-aws-paper: #f3f6fc;
+    --color-aws-blue: #264bd9;
+    --color-aws-blue-dark: #1d35a9;
+}
+
+@layer components {
+    .aws-mark {
+        display: inline-flex;
+        width: 2.75rem;
+        height: 2.75rem;
+        flex: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: .18rem;
+        border-radius: .8rem;
+        background: var(--color-aws-blue);
+        color: white;
+    }
+
+    .aws-mark > span {
+        width: .95rem;
+        height: .21rem;
+        border-radius: 3px;
+        background: currentColor;
+        transform: skewX(-25deg);
+    }
+
+    .aws-mark > span:first-child { translate: .24rem 0; }
+    .aws-mark > span:last-child { translate: -.24rem 0; }
+
+    .aws-art {
+        isolation: isolate;
+        background: #101b39;
+    }
+
+    .aws-art::before,
+    .aws-art::after {
+        position: absolute;
+        z-index: -1;
+        inset: 0;
+        border-radius: inherit;
+        content: '';
+    }
+
+    .aws-art::before {
+        background: url('../images/aws-workspace.webp') center right / auto 145% no-repeat;
+        mask-image: linear-gradient(90deg, transparent 43%, #000 66%);
+    }
+
+    .aws-art::after {
+        background: linear-gradient(90deg, #101b39 0%, #101b39ed 27%, #101b395c 60%, transparent 83%);
+    }
+
+    .aws-login-art::before {
+        background-position: 72% center;
+        background-size: cover;
+        mask-image: none;
+    }
+
+    .aws-login-art::after {
+        background: linear-gradient(180deg, #101b39f0 0%, #101b391f 48%, #101b39bf 76%, #101b39 100%);
+    }
+
+    .aws-search-icon {
+        position: relative;
+        width: .9rem;
+        height: .9rem;
+        margin-inline-end: .25rem;
+        border: 1.75px solid currentColor;
+        border-radius: 50%;
+    }
+
+    .aws-search-icon::after {
+        position: absolute;
+        width: .43rem;
+        border-top: 1.75px solid currentColor;
+        inset-block-end: -.15rem;
+        inset-inline-end: -.36rem;
+        transform: rotate(45deg);
+        content: '';
+    }
+
+    .aws-launch-icon {
+        position: relative;
+        width: .9rem;
+        height: .9rem;
+    }
+
+    .aws-launch-icon::before,
+    .aws-launch-icon::after {
+        position: absolute;
+        content: '';
+    }
+
+    .aws-launch-icon::before {
+        width: .54rem;
+        height: .54rem;
+        inset: 0 0 auto auto;
+        border-top: 1.75px solid currentColor;
+        border-right: 1.75px solid currentColor;
+    }
+
+    .aws-launch-icon::after {
+        width: .91rem;
+        inset: .41rem -.03rem auto auto;
+        border-top: 1.75px solid currentColor;
+        transform: rotate(-45deg);
+    }
+
+    @media (max-width: 639px) {
+        .aws-art:not(.aws-login-art)::before {
+            background-position: 68% center;
+            background-size: auto 130%;
+            mask-image: linear-gradient(90deg, transparent 18%, #000 70%);
+        }
+        .aws-art:not(.aws-login-art)::after { background: linear-gradient(90deg, #101b39 0%, #101b39d9 51%, #101b3959 100%); }
+    }
+}
