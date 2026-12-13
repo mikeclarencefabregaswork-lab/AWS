@@ -24,9 +24,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         RateLimiter::for('aws-login', function (Request $request): array {
+            $email = $request->input('email');
+            $email = is_string($email) ? Str::lower($email) : '';
+
             return [
                 Limit::perMinute(30)->by((string) $request->ip()),
-                Limit::perMinute(5)->by(Str::lower($request->string('email')->toString()).'|'.$request->ip()),
+                Limit::perMinute(5)->by($email.'|'.$request->ip()),
             ];
         });
     }

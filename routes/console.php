@@ -9,6 +9,14 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+Artisan::command('aws:ensure-app-key', function (): int {
+    if (filled(config('app.key'))) {
+        return 0;
+    }
+
+    return $this->call('key:generate');
+})->purpose('Generate an application key when one is missing');
+
 Artisan::command('aws:create-user {email} {name}', function (): int {
     $account = Validator::make([
         'email' => $this->argument('email'),

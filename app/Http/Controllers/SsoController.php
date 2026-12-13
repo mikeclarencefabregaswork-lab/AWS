@@ -2,15 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\SsoSession;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Session;
 
 class SsoController extends Controller
 {
+    public function __construct(private SsoSession $sessions) {}
+
     public function authorizeLaunch(Request $request, string $client): RedirectResponse
     {
         $this->signingKey($client);
@@ -19,9 +21,7 @@ class SsoController extends Controller
         $challenge = $request->query('challenge');
         abort_unless($this->isHexToken($state) && $this->isHexToken($challenge), 400);
 
-        $awsSession = $request->session()->get('aws_sso_session') ?? bin2hex(random_bytes(32));
-        $request->session()->put('aws_sso_session', $awsSession);
-        abort_unless(Cache::put('aws:sso-session:'.$awsSession, $request->session()->getId(), now()->addDay()), 503);
+        $awsSession = $this->sessions->launch($request);
 
         $code = rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
         $stored = Cache::put($client.':sso:'.$code, [
@@ -55,7 +55,7 @@ class SsoController extends Controller
             abort_unless(is_array($handoff), 404);
             abort_unless(hash_equals($handoff['challenge'], hash('sha256', $verifier)), 403);
             abort_unless(Cache::forget($cacheKey), 503);
-            abort_unless(isset($handoff['session']) && $this->sessionIsActive($handoff['session']), 401);
+            abort_unless(isset($handoff['session']) && $this->sessions->isActive($handoff['session']), 401);
 
             return $handoff;
         });
@@ -77,21 +77,8 @@ class SsoController extends Controller
         abort_unless($this->isHexToken($awsSession), 400);
         abort_unless(hash_equals(hash_hmac('sha256', "session:$awsSession", $key), (string) $request->header('X-AWS-Signature')), 403);
 
-        return response()->noContent($this->sessionIsActive($awsSession) ? 204 : 401)
+        return response()->noContent($this->sessions->refresh($awsSession) ? 204 : 401)
             ->header('Cache-Control', 'no-store');
-    }
-
-    private function sessionIsActive(string $awsSession): bool
-    {
-        $sessionId = Cache::get('aws:sso-session:'.$awsSession);
-        if (! is_string($sessionId)) {
-            return false;
-        }
-
-        $handler = clone Session::driver()->getHandler();
-        $payload = $handler->read($sessionId);
-
-        return is_string($payload) && $payload !== '';
     }
 
     private function signingKey(string $client): string

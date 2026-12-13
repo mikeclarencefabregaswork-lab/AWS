@@ -10,14 +10,14 @@ use Illuminate\Support\Str;
 
 Route::middleware('guest')->group(function (): void {
     Route::view('/login', 'login')->name('login');
-    Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:aws-login')->name('login.store');
+    Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:aws-login')->block()->name('login.store');
 });
 
-Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth')->name('logout');
+Route::post('/logout', [SessionController::class, 'destroy'])->middleware('auth')->block()->name('logout');
 
 Route::prefix('/sso/{client}')->whereIn('client', ['ams', 'tarasibale'])->group(function (): void {
     Route::get('/authorize', [SsoController::class, 'authorizeLaunch'])
-        ->middleware(['auth', 'throttle:30,1'])->name('sso.authorize');
+        ->middleware(['auth', 'throttle:30,1'])->block()->name('sso.authorize');
     Route::post('/exchange', [SsoController::class, 'exchange'])
         ->middleware('throttle:60,1')->withoutMiddleware(PreventRequestForgery::class);
     Route::post('/session', [SsoController::class, 'status'])->withoutMiddleware('web');

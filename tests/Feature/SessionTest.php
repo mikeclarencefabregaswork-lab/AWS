@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Contracts\Auth\UserProvider;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class SessionTest extends TestCase
@@ -13,6 +14,12 @@ class SessionTest extends TestCase
     {
         $this->get('/')->assertRedirect(route('login'));
         $this->withoutVite()->get('/login')->assertOk()->assertSee('Sign in');
+    }
+
+    public function test_login_returns_validation_errors_for_a_non_string_email(): void
+    {
+        $this->postJson('/login', ['email' => [], 'password' => 'test-input'])
+            ->assertUnprocessable()->assertJsonValidationErrors('email');
     }
 
     public function test_sign_in_and_sign_out(): void
@@ -112,5 +119,85 @@ class SessionTest extends TestCase
         $this->postJson('/sso/tarasibale/exchange', $payload, [
             'X-AWS-Signature' => hash_hmac('sha256', "exchange:$code:$verifier", $taraKey),
         ])->assertOk()->assertJsonPath('subject', '42');
+    }
+
+    public function test_connected_app_activity_extends_the_idle_deadline_up_to_one_day(): void
+    {
+        $this->freezeTime();
+        $this->launchAmsSession();
+
+        for ($check = 0; $check < 15; $check++) {
+            $this->travel(90)->minutes();
+            $this->checkAmsSession()->assertNoContent();
+        }
+
+        $this->travel(45)->minutes();
+        $this->checkAmsSession()->assertNoContent();
+
+        $this->travel(45)->minutes();
+        $this->checkAmsSession()->assertUnauthorized();
+    }
+
+    public function test_a_connected_app_session_expires_after_inactivity(): void
+    {
+        $this->freezeTime();
+        $this->launchAmsSession();
+
+        $this->travel(121)->minutes();
+
+        $this->checkAmsSession()->assertUnauthorized();
+    }
+
+    public function test_signing_in_again_revokes_a_linked_session_after_the_launcher_session_expires(): void
+    {
+        $this->freezeTime();
+        $this->launchAmsSession();
+        $oldToken = session('aws_sso_session');
+
+        $this->travel(90)->minutes();
+        $this->checkAmsSession()->assertNoContent();
+        $this->travel(45)->minutes();
+        $this->checkAmsSession()->assertNoContent();
+
+        Auth::forgetGuards();
+        $user = User::factory()->make(['id' => 43, 'email' => 'staff@example.test']);
+        $provider = $this->mock(UserProvider::class);
+        $provider->shouldReceive('retrieveByCredentials')->once()->andReturn($user);
+        $provider->shouldReceive('validateCredentials')->once()->andReturnTrue();
+        $provider->shouldReceive('rehashPasswordIfRequired')->once();
+        Auth::guard('web')->setProvider($provider);
+
+        $this->withCookie('aws_sso_logout', $oldToken)
+            ->post('/login', ['email' => $user->email, 'password' => 'test-password'])
+            ->assertRedirect('/')->assertCookieExpired('aws_sso_logout');
+        $this->checkAmsSession($oldToken)->assertUnauthorized();
+    }
+
+    private function launchAmsSession(): void
+    {
+        config(['services.ams.sso_key' => str_repeat('b', 64), 'session.lifetime' => 120]);
+        $verifier = str_repeat('d', 64);
+
+        $response = $this->actingAs(User::factory()->make(['id' => 42]))
+            ->get(route('sso.authorize', [
+                'client' => 'ams',
+                'state' => str_repeat('c', 64),
+                'challenge' => hash('sha256', $verifier),
+            ]))->assertRedirect()->assertCookie('aws_sso_logout');
+        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+        $code = $query['code'];
+
+        $this->postJson('/sso/ams/exchange', ['code' => $code, 'verifier' => $verifier], [
+            'X-AWS-Signature' => hash_hmac('sha256', "exchange:$code:$verifier", config('services.ams.sso_key')),
+        ])->assertOk()->assertJsonPath('session', session('aws_sso_session'));
+    }
+
+    private function checkAmsSession(?string $token = null): TestResponse
+    {
+        $token ??= session('aws_sso_session');
+
+        return $this->postJson('/sso/ams/session', ['session' => $token], [
+            'X-AWS-Signature' => hash_hmac('sha256', "session:$token", config('services.ams.sso_key')),
+        ]);
     }
 }
